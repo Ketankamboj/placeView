@@ -1,170 +1,399 @@
-# PlaceView (FresherAI)
+# PlaceView <sub>FresherAI</sub>
 
-AI interview practice platform: resume scoring, adaptive AI interviews (verbal, written and coding questions), detailed reports, personalized learning roadmaps and interview-coin billing.
+[![Node.js](https://img.shields.io/badge/Node.js-20.19+-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
+[![Redis](https://img.shields.io/badge/Redis-DC382D?logo=redis&logoColor=white)](https://redis.io/)
+[![License](https://img.shields.io/badge/license-project-blue)](#)
 
-- **Frontend:** React 19 + Vite 8 + Tailwind CSS 4, Redux Toolkit, Monaco editor, Firebase (Google sign-in)
-- **Backend:** Node.js (ES modules) + Express 5 microservices behind an API gateway
-- **Data:** MongoDB (Mongoose 9), Redis (sessions and caches), GridFS (original resume PDFs)
-- **AI:** Groq (`openai/gpt-oss-120b`) via LangChain / LangGraph
+> AI interview practice for fresher candidates — with resume scoring, adaptive verbal/written/coding interviews, detailed reports, personalized roadmaps, and interview-coin billing.
 
-```
-browser ──► gateway :8000 ──► auth      :6001  (Firebase login, sessions, coins)
-             (session check,  resume    :6002  (PDF → analysis, resume history)
-              header signing) interview :6003  (adaptive interviews, feedback, reports)
-                              roadmap   :6004  (scheduled roadmaps, progress)
-                              billing   :6005  (Razorpay orders, coin credit)
-```
+<div align="center">
 
----
+**[Features](#-features) · [Architecture](#-architecture) · [Quick start](#-quick-start) · [Commands](#-commands) · [API](#-api-reference) · [Troubleshooting](#-troubleshooting)**
 
-## 1. Prerequisites
-
-- Node.js **20.19+** (22 LTS recommended) and npm
-- MongoDB (local or Atlas) — the `MONGODB_URL` you already use
-- Redis — `docker compose up -d` in `backend/` starts one on port 6379
-- A Groq API key, the Firebase Admin key file (`serviceAccountKey.json`), Razorpay keys, and optionally a YouTube Data API key
-
-## 2. Install dependencies (once)
-
-Run from the project root:
-
-```bash
-cd backend && npm install && cd ..                 # shared Redis client (ioredis) + test/helper scripts
-cd backend/gateway && npm install && cd ../..
-cd backend/services/auth && npm install && cd ../../..
-cd backend/services/resume && npm install && cd ../../..
-cd backend/services/interview && npm install && cd ../../..
-cd backend/services/roadmap && npm install && cd ../../..
-cd backend/services/billing && npm install && cd ../../..
-cd frontend && npm install && cd ..
-```
-
-(`npm ci` also works in every folder; the frontend lockfile was out of sync and has been fixed.)
-
-## 3. Environment setup
-
-Copy each `.env.example` to `.env` in the same folder and fill in your values. **If you already have `.env` files, keep them and only add the new variables:**
-
-| Variable | Add to | Why |
-|---|---|---|
-| `INTERNAL_SERVICE_SECRET` | gateway, auth, resume, interview, roadmap, billing (**same value everywhere**) | Services only trust requests signed by the gateway; internal coin endpoints require it |
-| `AUTH_SERVICE_URL` | resume, interview, roadmap, billing | Paid actions are now charged/credited by the server |
-| `INTERVIEW_SERVICE_URL` | roadmap | Interview-based roadmaps read the interview server-side |
-
-Generate a secret: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
-
-The Firebase Admin key stays at `backend/services/auth/serviceAccountKey.json` (or set `FIREBASE_SERVICE_ACCOUNT_PATH`).
-
-> **Gateway port:** browsers refuse port 6000, so use `PORT=8000` for the gateway and `VITE_BACKEND_URL=http://localhost:8000` in `frontend/.env`. The gateway's default port is now 8000.
-
-Check everything before starting:
-
-```bash
-cd backend && npm run check-env
-```
-
-## 4. Run — the seven terminals
-
-Start Redis first (`cd backend && docker compose up -d`), then:
-
-| Terminal | Directory | Command | Port |
-|---|---|---|---|
-| 1 — Gateway | `backend/gateway` | `npm run dev` | 8000 |
-| 2 — Auth | `backend/services/auth` | `npm run dev` | 6001 |
-| 3 — Resume | `backend/services/resume` | `npm run dev` | 6002 |
-| 4 — Interview | `backend/services/interview` | `npm run dev` | 6003 |
-| 5 — Roadmap | `backend/services/roadmap` | `npm run dev` | 6004 |
-| 6 — Billing | `backend/services/billing` | `npm run dev` | 6005 |
-| 7 — Frontend | `frontend` | `npm run dev` | 5173 |
-
-Open http://localhost:5173.
-
-**Optional — one terminal:** `cd backend && npm run dev:all` runs the same seven `npm run dev` commands with prefixed output; Ctrl+C stops them all. The seven-terminal workflow is unchanged.
-
-## 5. Tests and checks
-
-```bash
-cd backend && npm test        # 111 tests: shared, gateway, auth, billing, resume, interview, roadmap (needs Redis on 6379)
-cd frontend && npm test       # 17 tests: voice-activity detection, echo guard, JS sandbox, roadmap duration
-cd frontend && npm run lint   # 0 problems
-cd frontend && npm run build  # production build
-```
-
-Backend tests run the real routes, controllers, LangGraph flows, prompts and parsers. The LLM is a local fake Groq endpoint and MongoDB storage is replaced in-memory, so no API keys or database are needed. Redis is real (database 15 is flushed during tests).
+</div>
 
 ---
 
-## 6. What's new
+<details open>
+<summary><strong>📚 Table of contents</strong></summary>
 
-### Adaptive interviews
-- The AI plans the topics and question types, then writes **one question at a time**. Difficulty follows your answers: one answer ≥ 90 or two in a row ≥ 75 → harder; one answer < 40 or two in a row < 55 → easier; otherwise unchanged. The reason is shown on screen.
-- **Follow-up questions** (up to 2 per interview, never chained) probe partially correct answers (45–85).
-- Choose 4, 6, 8 or 10 questions. HR interviews are verbal only; at most a third of a technical interview is coding.
+- [Tech stack](#-tech-stack)
+- [Features](#-features)
+- [Architecture](#-architecture)
+- [Quick start](#-quick-start)
+- [Environment setup](#-environment-setup)
+- [Run the application](#-run-the-application)
+- [Tests and checks](#-tests-and-checks)
+- [API reference](#-api-reference)
+- [Behaviour changes and bug fixes](#-behaviour-changes-and-bug-fixes)
+- [Known limitations](#-known-limitations)
+- [Troubleshooting](#-troubleshooting)
 
-### Interview interface
-- Each question is labelled **Verbal**, **Written** or **Coding**, with instructions.
-- **Continuous microphone:** permission is asked once; the mic stays on for spoken answers, pauses automatically while the interviewer speaks (and for 0.7 s afterwards), and resumes by itself. Phrases matching what the AI just said are discarded (echo guard), the audio stream uses browser echo cancellation, and recognition restarts automatically after silence or network hiccups. A status panel shows Listening / Hearing you / Paused / Muted / errors, with a level meter. Mute, Skip (interrupt the AI) and Repeat question buttons are available.
-- Permission denied, no microphone, unplugged microphone, unsupported browser and tab switching are handled; typing always works.
-- **Coding questions** get an inline Monaco editor with JavaScript, Python, Java and C++. **JavaScript** runs in a sandboxed Web Worker (5 s limit), **Python** runs with Pyodide (WebAssembly) in a worker (loaded from jsDelivr on first run). Java/C++ can be written and are evaluated by the AI, but cannot run in the browser.
-- The timer starts after the question has been read; failed submissions keep your answer and offer **Retry**.
+</details>
 
-### Question-specific feedback
-Per answer: overall and 8 dimension scores, a verdict, feedback that must reference the actual answer, **what was correct**, **what was missing**, **how to improve**, a **model answer** (complete solution + complexity for coding), concepts used / missed and skills shown. Recent feedback is passed back to the model to avoid repetition.
+## 🧰 Tech stack
 
-### Interview summary (report)
-Weighted overall score (harder questions count more, follow-ups less), difficulty path, summary, strengths, weaknesses, prioritized improvement areas, technical skills and keywords (**only kept if they appear in your answers**), recommendations, question-by-question breakdown, and **verbal communication analysis**: words per minute, filler words (um, uh, ah, oh, er, hmm, "you know") with counts, long pauses (> 2.5 s, measured by voice-activity detection), and an AI clarity rating. If the AI summary fails, scores and per-question feedback are still saved and a **Generate summary** button retries.
+| Area | Technology |
+|---|---|
+| Frontend | React 19, Vite 8, Tailwind CSS 4, Redux Toolkit, Monaco Editor, Firebase Google Sign-In |
+| Backend | Node.js ES modules, Express 5 microservices, API gateway |
+| Data | MongoDB + Mongoose 9, Redis, GridFS for original resume PDFs |
+| AI | Groq `openai/gpt-oss-120b` via LangChain / LangGraph |
 
-### Roadmaps
-- Choose **3 months, 6 months, 1 year or a custom duration** (2 weeks – 24 months) and study hours per week.
-- Modules are scheduled with dates in proportion to their estimated hours, grouped into **milestones**, and checked for feasibility ("needs ~X h/week").
-- **Progress tracking:** mark modules in progress / completed; the roadmap shows % done, expected % by today, and ahead / on track / behind. **Reschedule** re-plans unfinished modules from today.
-- **Personalized** from your resume (missing skills, weaknesses) and/or an interview (weaknesses, low-scoring topics, missed concepts). The report has a **Generate / Update personalized roadmap** button; updating keeps progress on modules that remain.
-- AI-suggested article links are kept only if they resolve; modules without a link show no button.
+## ✨ Features
 
-### History
-A new **History** page (sidebar) lists interviews (view report / continue / delete), every uploaded resume (view analysis, open the original PDF, make it current, delete) and roadmaps with progress. All of it is scoped to the signed-in user.
+<details open>
+<summary><strong>🎯 Adaptive interviews</strong></summary>
 
-## 7. API additions
+- AI plans topics and question types, then presents one question at a time.
+- Difficulty adapts from your answers:
+  - **Harder:** one answer ≥ 90 or two in a row ≥ 75
+  - **Easier:** one answer < 40 or two in a row < 55
+  - **Unchanged:** all other cases
+- Up to 2 follow-up questions per interview, with follow-ups never chained.
+- Choose **4, 6, 8, or 10 questions**.
+- HR interviews are verbal-only.
+- Technical interviews contain coding questions for at most one third of the interview.
 
-| Method | Path (via gateway) | Purpose |
+</details>
+
+<details open>
+<summary><strong>🎙️ Interview interface</strong></summary>
+
+- Questions are labelled **Verbal**, **Written**, or **Coding**, with on-screen instructions.
+- Continuous microphone with one-time permission:
+  - automatically pauses during AI speech and 0.7 seconds afterward
+  - resumes during silence
+  - restarts after recognition hiccups
+  - removes echo matching phrases spoken by the interviewer
+- Status panel for Listening, Hearing you, Paused, Muted, and errors.
+- **Mute**, **Skip** (interrupt the AI), and **Repeat question** controls.
+- Permission denial, missing/unplugged microphones, unsupported browsers, and tab switching are handled; typing always remains available.
+- Monaco supports JavaScript, Python, Java, and C++.
+- JavaScript runs in a sandboxed Web Worker with a 5-second limit.
+- Python runs through Pyodide in a worker; Java and C++ are AI-evaluated and cannot run in the browser.
+- The timer starts after the question is read.
+- Failed submissions preserve the answer and offer **Retry**.
+
+</details>
+
+<details>
+<summary><strong>📊 Question-specific feedback</strong></summary>
+
+Each answer includes an overall score and 8 dimension scores, a verdict, answer-specific feedback, what was correct, what was missing, improvement guidance, a model answer, concepts used/missed, and skills demonstrated.
+
+For coding answers, model answers include a complete solution and complexity. Recent feedback is passed back to the model to reduce repetition.
+
+</details>
+
+<details>
+<summary><strong>🧾 Interview reports</strong></summary>
+
+- Weighted overall score
+- Difficulty path
+- Summary, strengths, weaknesses, and prioritized improvement areas
+- Technical skills and keywords found in your answers
+- Recommendations
+- Question-by-question breakdown
+- Verbal communication analysis:
+  - words per minute
+  - filler-word counts
+  - long pauses over 2.5 seconds
+  - AI clarity rating
+- If AI summary generation fails, scores and feedback are saved and **Generate summary** allows retry.
+
+</details>
+
+<details>
+<summary><strong>🗺️ Personalized roadmaps</strong></summary>
+
+- Durations: **3 months**, **6 months**, **1 year**, or custom **2 weeks–24 months**
+- Configurable study hours per week
+- Date-scheduled modules grouped into milestones
+- Feasibility estimates and progress tracking
+- Statuses: in progress, completed
+- Overall progress, expected progress, and ahead/on-track/behind status
+- Rescheduling of unfinished modules from today
+- Personalization from resume gaps and interview weaknesses
+- Update support that preserves progress on remaining modules
+- Article links are retained only when they resolve
+
+</details>
+
+<details>
+<summary><strong>📚 History</strong></summary>
+
+The sidebar History page includes:
+
+- Interviews — view, continue, or delete
+- Resumes — view analysis, open the original PDF, make it current, or delete
+- Roadmaps — view progress or delete
+
+All history is scoped to the signed-in user.
+
+</details>
+
+## 🏗️ Architecture
+
+```mermaid
+flowchart LR
+    Browser[Browser :5173] --> Gateway[API Gateway :8000]
+    Gateway --> Auth[Auth :6001]
+    Gateway --> Resume[Resume :6002]
+    Gateway --> Interview[Interview :6003]
+    Gateway --> Roadmap[Roadmap :6004]
+    Gateway --> Billing[Billing :6005]
+    Auth <--> Redis[(Redis)]
+    Resume <--> Mongo[(MongoDB)]
+    Interview <--> Mongo
+    Roadmap <--> Mongo
+    Billing <--> Mongo
+```
+
+| Component | Port | Responsibilities |
+|---|---:|---|
+| API gateway | 8000 | Session checks, header signing |
+| Auth | 6001 | Firebase login, sessions, coins |
+| Resume | 6002 | PDF analysis and resume history |
+| Interview | 6003 | Adaptive interviews, feedback, reports |
+| Roadmap | 6004 | Scheduled roadmaps and progress |
+| Billing | 6005 | Razorpay orders and coin credit |
+
+## 🚀 Quick start
+
+### 1. Prerequisites
+
+- Node.js **20.19+** — 22 LTS recommended
+- npm
+- MongoDB, local or Atlas
+- Redis
+- Groq API key
+- Firebase Admin key file
+- Razorpay keys
+- Optional YouTube Data API key
+
+### 2. Install dependencies
+
+Run once from the project root:
+
+```bash
+cd backend && npm install
+cd gateway && npm install
+cd services/auth && npm install
+cd services/resume && npm install
+cd services/interview && npm install
+cd services/roadmap && npm install
+cd services/billing && npm install
+cd frontend && npm install
+```
+
+> `npm ci` also works in each folder.
+
+## 🔐 Environment setup
+
+Copy each `.env.example` to `.env` in the same folder, then fill in its values.
+
+<details>
+<summary><strong>Required shared variables</strong></summary>
+
+| Variable | Add to | Purpose |
 |---|---|---|
-| GET | `/api/interview/history?page=&limit=` | Paginated interview list |
+| `INTERNAL_SERVICE_SECRET` | Gateway, Auth, Resume, Interview, Roadmap, Billing | Trusts gateway-signed requests and protects internal coin endpoints. Use the same value everywhere. |
+| `AUTH_SERVICE_URL` | Resume, Interview, Roadmap, Billing | Contacts Auth for server-side charging and crediting. |
+| `INTERVIEW_SERVICE_URL` | Roadmap | Lets Roadmap read interview data. |
+
+</details>
+
+Generate a secure shared secret:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Place the Firebase Admin key at:
+
+```text
+backend/services/auth/serviceAccountKey.json
+```
+
+Or set `FIREBASE_SERVICE_ACCOUNT_PATH`.
+
+> **Gateway port:** use `PORT=8000` for the gateway and `VITE_BACKEND_URL=http://localhost:8000` in `frontend/.env`. Browsers may refuse to connect to port 6000.
+
+Validate environment configuration:
+
+```bash
+cd backend
+npm run check-env
+```
+
+## ▶️ Run the application
+
+### Option A — seven terminals
+
+Start Redis first:
+
+```bash
+cd backend
+docker compose up -d
+```
+
+| # | Directory | Command | Port |
+|---:|---|---|---:|
+| 1 | `backend/gateway` | `npm run dev` | 8000 |
+| 2 | `backend/services/auth` | `npm run dev` | 6001 |
+| 3 | `backend/services/resume` | `npm run dev` | 6002 |
+| 4 | `backend/services/interview` | `npm run dev` | 6003 |
+| 5 | `backend/services/roadmap` | `npm run dev` | 6004 |
+| 6 | `backend/services/billing` | `npm run dev` | 6005 |
+| 7 | `frontend` | `npm run dev` | 5173 |
+
+Open **http://localhost:5173**.
+
+### Option B — one terminal
+
+```bash
+cd backend
+npm run dev:all
+```
+
+This runs all seven services with prefixed output. Press `Ctrl+C` to stop them.
+
+## 🧪 Tests and checks
+
+```bash
+cd backend
+npm test
+```
+
+Runs 111 shared, gateway, auth, billing, resume, interview, and roadmap tests using Redis, fake Groq responses, LangGraph flows, and in-memory MongoDB storage.
+
+```bash
+cd frontend
+npm test
+npm run lint
+npm run build
+```
+
+The frontend suite covers voice-activity detection, echo guard, JavaScript sandbox, and roadmap duration behavior.
+
+## 📡 API reference
+
+<details>
+<summary><strong>New and expanded endpoints</strong></summary>
+
+| Method | Gateway path | Purpose |
+|---|---|---|
+| GET | `/api/interview/history?page=&limit=` | Paginated interview history |
 | POST | `/api/interview/:id/summary` | Retry a failed summary |
 | DELETE | `/api/interview/:id` | Delete an interview |
-| GET | `/api/resume/history` | Resume uploads |
-| GET | `/api/resume/history/:id` | One upload's analysis |
-| GET | `/api/resume/history/:id/file` | Original PDF |
-| POST | `/api/resume/history/:id/activate` | Make an upload the current resume |
-| DELETE | `/api/resume/history/:id` | Delete an upload and its file |
-| GET | `/api/roadmap/by-interview/:interviewId` | Roadmap built from an interview |
+| GET | `/api/resume/history` | List resume uploads |
+| GET | `/api/resume/history/:id` | Get one resume analysis |
+| GET | `/api/resume/history/:id/file` | Download the original PDF |
+| POST | `/api/resume/history/:id/activate` | Make an upload current |
+| DELETE | `/api/resume/history/:id` | Delete an upload and file |
+| GET | `/api/roadmap/by-interview/:interviewId` | Get a roadmap from an interview |
 | PATCH | `/api/roadmap/:id/modules/:index` | Set module status |
 | POST | `/api/roadmap/:id/reschedule` | Re-plan unfinished modules |
 | DELETE | `/api/roadmap/:id` | Delete a roadmap |
 
-`POST /api/interview/start` accepts `questionCount`; `POST /api/interview/answer` accepts `questionIndex`, `answerMode`, `codeLanguage`, `timeTakenSec`, `timedOut`, `speechMetrics`; `POST /api/roadmap/generate` accepts `duration`, `hoursPerWeek`, `startDate`, `interviewId`, `updateRoadmapId`. Existing request fields and response fields are unchanged; new fields are added alongside them. Interviews and roadmaps created before this update still load and work.
+</details>
 
-## 8. Behaviour changes and bug fixes
+### Request fields
 
-**Security**
-- Any signed-in user could add unlimited coins with `POST /api/auth/add-coins`, and a negative amount to `use-coins` also added coins. Coin crediting is now internal-only; amounts must be positive whole numbers; deductions are atomic.
-- Paid features were only charged by the browser, so the APIs could be called for free (and an interview was created before its coins were taken). Interviews (50), roadmaps (20) and resume analysis (10) are now charged by the server and **refunded automatically if generation fails**. PDF download is still charged from the browser.
-- Billing now verifies that an order belongs to the user, compares signatures in constant time, and credits coins server-side exactly once (a failed credit can be retried). A crash caused by an undefined `Payment` reference is fixed.
-- Services trusted any `x-user-id` header. The gateway now strips client-supplied identity headers and signs requests with `INTERNAL_SERVICE_SECRET`; services reject unsigned requests and malformed ids.
-- A cached roadmap could be read by any user who knew its id. Cache keys now include the user.
-- Resume uploads used the original filename on disk (two uploads named `resume.pdf` could overwrite each other) — files now get random names and are checked to really be PDFs.
+- `POST /api/interview/start` accepts `questionCount`.
+- `POST /api/interview/answer` accepts `questionIndex`, `answerMode`, `codeLanguage`, `timeTakenSec`, `timedOut`, and `speechMetrics`.
+- `POST /api/roadmap/generate` accepts `duration`, `hoursPerWeek`, `startDate`, `interviewId`, and `updateRoadmapId`.
 
-**Reliability**
-- `REDIS_URL` was ignored: `.env` loaded after the Redis client was created. Every service now loads `.env` first.
-- Resume PDFs over 1 MB were rejected by the gateway (proxy default limit); the limit now matches the 20 MB upload limit.
-- `frontend/vite.config.js` was missing from the repository, so production builds contained no Tailwind classes. Added (React + Tailwind plugins).
-- A failed AI summary used to lose the last answer and leave the interview stuck; double-clicking Submit could grade a question twice; LLM output wrapped in prose broke JSON parsing; agent error handlers referenced an undefined variable; start/answer validation used `&&` instead of `||`; resume projects were sent to the AI as `[object Object]`; interview/report pages crashed when loading failed; "Re-upload" on the scorer cleared your resume everywhere; scanned PDFs without text were sent to the AI. All fixed.
-- Lint went from 50 problems to 0 (including a Rules-of-Hooks violation from a function named `useCoins`, now `spendCoins`).
+Existing request and response fields remain unchanged; new fields are additive. Interviews and roadmaps created before these additions remain compatible.
 
-## 9. Known limitations
+## 🛠️ Behaviour changes and bug fixes
 
-- **Speech input needs Chrome or Edge** (Web Speech API, which uses the browser vendor's online service). Other browsers fall back to typing. Headphones give the best echo protection.
-- **Filler-word counts are a lower bound:** browser speech recognition often drops "um"/"uh" from transcripts, and the report says so. Pause measurements come from the audio itself; when audio analysis is unavailable, pauses are reported as "not measured".
-- **Python runs** download Pyodide (~10 MB) from cdn.jsdelivr.net on first use; **Monaco** also loads from jsDelivr (as before). Offline, the editor or Python runner shows an error but answers can still be typed/submitted. Java and C++ cannot run in the browser.
-- **Verification scope:** everything was tested against the real code with a fake LLM, in-memory MongoDB, real Redis and headless Chromium (fake microphone). It was **not** run against real MongoDB, Groq, Firebase, Razorpay or YouTube, or with a real person speaking — please do one end-to-end pass with your keys.
+<details>
+<summary><strong>Security</strong></summary>
+
+- Coin endpoints now require internal access; coin amounts must be positive whole numbers and deductions are atomic.
+- Paid features are charged by the server and automatically refunded if generation fails.
+- Billing verifies user ownership and Razorpay signatures, credits exactly once, and supports retry after failed credit.
+- The gateway strips client identity headers and signs internal requests.
+- Roadmap cache keys now include the user.
+- Resume files use random names and are validated as PDFs.
+
+</details>
+
+<details>
+<summary><strong>Reliability</strong></summary>
+
+- Redis environment loading now occurs before the Redis client is created.
+- Gateway upload limits now support the 20 MB resume limit.
+- Frontend Tailwind/Vite configuration is restored.
+- Fixed failed-summary state loss, duplicate grading, AI JSON parsing, undefined agent variables, validation logic, resume object serialization, report loading crashes, re-upload state clearing, and scanned-PDF handling.
+- Frontend lint was reduced from 50 problems to 0.
+
+</details>
+
+## ⚠️ Known limitations
+
+- Speech input works best in Chrome or Edge. Other browsers fall back to typing.
+- Filler-word counts are a lower bound because browser recognition may omit filler words.
+- Python downloads Pyodide (~10 MB) from jsDelivr on first use.
+- Monaco also loads from jsDelivr; offline editor or Python execution may show an error.
+- Java and C++ cannot run in the browser.
+- Testing used real application code with fake LLM responses, in-memory MongoDB, Redis, and headless Chromium with a fake microphone.
+- Real MongoDB, Groq, Firebase, Razorpay, YouTube, and human microphone end-to-end testing remains recommended.
 - Coins for PDF download are still deducted by the browser before printing.
-- Existing resumes uploaded before this update appear in history without their original PDF (it was never stored).
+- Existing resumes uploaded before PDF history support may not have an original PDF.
+
+## 🔧 Troubleshooting
+
+<details>
+<summary><strong>Redis will not start</strong></summary>
+
+Run Redis from the backend directory:
+
+```bash
+cd backend
+docker compose up -d
+docker compose ps
+```
+
+Redis should be available on port `6379`.
+
+</details>
+
+<details>
+<summary><strong>Environment values are missing</strong></summary>
+
+```bash
+cd backend
+npm run check-env
+```
+
+Ensure `.env` files exist in the gateway and service directories and that `INTERNAL_SERVICE_SECRET` is identical everywhere.
+
+</details>
+
+<details>
+<summary><strong>Frontend cannot reach the API</strong></summary>
+
+Set this in `frontend/.env`:
+
+```dotenv
+VITE_BACKEND_URL=http://localhost:8000
+```
+
+Restart the Vite server after changing the file.
+
+</details>
+
+<details>
+<summary><strong>Microphone or speech recognition is unavailable</strong></summary>
+
+- Use Chrome or Edge.
+- Allow microphone permission for `localhost`.
+- Use headphones for the best echo protection.
+- If speech remains unavailable, use the typing input; it works as a fallback.
+
+</details>
